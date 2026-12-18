@@ -1,0 +1,30 @@
+{
+  "name": "@local/dsh-token-saver",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reversible rolling compaction and exact-duplicate elision for tool results in DeepSeek Harness.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

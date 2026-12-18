@@ -1,2 +1,53 @@
-# dsh-TokenSaver
-dsh-TokenSaver is quietly doing its job: it has swapped several older large tool results for short notices, leaving recent context and protected tools untouched. Everything stays recoverable, and as new output arrives it keeps archiving from the oldest results down—cutting cost without rewriting anything.
+# Token saver
+
+为 DeepSeek Harness 的工具结果做**可恢复的滚动归档**，并省略完全重复的成功结果。它不总结、不改写工具内容，也不额外调用模型。
+
+## 工作方式
+
+- **归档较早的大结果**：会话中纯文本工具结果的估算总量超过 `maxToolTokens` 后，从最旧的结果开始，把完整原文写入 Harness 的 spill 存储，再把模型可见内容换成一个很短的归档提示和完整原文路径。会一直处理到估算总量不高于 `targetToolTokens`，或没有可归档项为止。
+- **保留最近的上下文**：最近 `keepRecentResults` 个工具结果始终原样保留。错误、图片或多模态结果、`protectedTools` 中的工具结果不会归档；插件自己生成的提示也不会被再次归档。
+- **省略完全重复的结果**：成功调用返回与同一工具的较早成功结果逐字节相同的纯文本，且较早结果当时仍在活动上下文中时，把新输出换成简短提示，并把备份写入 spill 存储。不是“大致相似”，只认精确相等。
+- **原生规则**：归档使用 DSH 的 `compaction/prune` + `tool/result` 替换协议，保留原事件、消息 ID 和调用配对，可安全恢复、回放与继续压缩。原文保存在 Harness 的 spill 目录（临时备份，默认在系统临时目录下，启动时可能清理超过 30 天的文件）。
+- **不会拖垮调用**：spill 写入或替换失败时保留原结果，且插件内部异常不会中止模型步骤或工具调用。没有 `read`、`grep`、`run_code`、`bash` 或 `pwsh` 可取回原文的 Agent 不会归档。
+
+## 查看节省量
+
+在对话中运行：
+
+```text
+/token-saver
+```
+
+它会显示自本插件本次启用以来，本会话的归档数量、去重数量、累计替换估算，以及当前工具结果的参考估算；该命令本身不进入模型上下文。累计节省是“原文估算减替换提示估算”的相加值，**不是整次请求的实际降幅，也不是供应商账单**；KV 缓存未命中可能抵消部分收益。当前工具结果估算包含全部工具结果（包括图片与受保护结果），只是参考值，不是硬性的请求上限。
+
+`/token-saver reset` 只清零本会话计数，不会还原已归档内容，也不会改变当前上下文。停用后重新启用或重启 Host 后会从零计数。
+
+## 启用、停用与配置
+
+- 在 DSH 的插件管理界面中找到 **Token 节省器 / Token saver** 并启用或停用。停用只影响后续步骤，已替换的结果不会恢复。
+- 要调整预算，修改 `token-saver` 安装行的 `config`：如果插件管理界面提供配置编辑入口，直接编辑；否则编辑当前 profile 的 `cordis.patch.yml` 中 `id: token-saver` 的 `config`，然后停用后重新启用（或重启 Host）使其生效。
+- 本机 `desktop` profile 已安装并启用该插件，包通过 link 指向此工作目录。
+
+## 配置
+
+安装行的 `config` 支持以下字段，默认值即插件补丁中的值：
+
+| 字段 | 默认值 | 含义 |
+|---|---:|---|
+| `maxToolTokens` | `16000` | 纯文本工具结果的估算总量超过此值后开始归档。 |
+| `targetToolTokens` | `8000` | 归档的目标上限，必须小于 `maxToolTokens`。 |
+| `keepRecentResults` | `6` | 最新多少个工具结果保持原样。 |
+| `minResultTokens` | `320` | 小于此估算值的旧结果不值得替换，保持原样。 |
+| `dedupeMinChars` | `1200` | 仅对至少这么长的成功纯文本结果做精确去重。 |
+| `protectedTools` | `["skill"]` | 永不归档或去重的工具名（技能内容是长期指令）。 |
+
+## 关闭插件后的影响
+
+在插件管理中停用或卸载只停止后续处理；**已经被替换的会话结果不会自动还原**，因为会话日志是只追加的。只要对应的 spill 文件仍在，完整原文仍可通过归档提示里的路径读取；需要让模型重新读全文时，让它用 `read` 或 `grep` 打开提示中的路径。临时备份被系统清理后，提示路径将不可用。
+
+## 已知边界
+
+- 归档以替换模型可见文本进行，不会删除会话日志中的原始记录，也不会改写工具的规范返回值；但最近一次归档触发的请求前缀变化可能让供应商的 KV 缓存从替换位置起失效。
+- 归档与去重的估算使用 DSH 的 token meter（同一估算口径）；实际计费与缓存命中以供应商返回的 usage 为准。
+- 图片、文件附件、非文本块、报错结果、插件提示与受保护工具永远不会被自动归档或去重。
+- 仅纯文本结果参与预算和去重；在只有 `read` 等工具取不回原文的 Agent 中不会归档。

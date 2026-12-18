@@ -1,0 +1,11 @@
+- insert:
+    - id: token-saver
+      name: '@local/dsh-token-saver'
+      config:
+        maxToolTokens: 16000
+        targetToolTokens: 8000
+        keepRecentResults: 6
+        minResultTokens: 320
+        dedupeMinChars: 1200
+        protectedTools:
+          - skill

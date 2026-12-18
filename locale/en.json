@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Token saver",
+    "description": "Cuts repeated input tokens automatically without another model call. Older bulky text tool outputs are archived outside the active context only after the full original is safely stored, and exact duplicate successful outputs are replaced with a short pointer and backup. Recent outputs, skills, images, and errors stay untouched; retrieve an archived original with read or grep when needed. Run /token-saver to see estimated savings and the current budget."
+  }
+}
